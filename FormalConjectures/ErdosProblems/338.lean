@@ -31,7 +31,13 @@ public import FormalConjecturesUtil
   747--756.
 - [He05] Hennecart, François, *On the restricted order of asymptotic bases of order two*.
   Ramanujan J. (2005), 123--130.
+- [Iq26] Iqbal, Rahim, *Erdős Problem #338: Restricted Order Existence, Uniform Order Bounds,
+  Order-2 Equality, and Higher-Order Obstructions*. Lean formalization (2026),
+  [PALOMAR-2026-12-25-000029](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-25-000029&version=1).
 - [Ke57] Kelly, John B., *Restricted bases*. Amer. J. Math. (1957), 258-264.
+- [Lo26] Lopez, Javi, *Er Magnific: Recognizing equality of additive orders from a fixed pattern of
+  sums*. Manuscript and Lean formalization (2026),
+  [GitHub](https://github.com/Javilop/erdos-338-restricted-order/tree/0c3e6e9a635d9f6437283308ef049705f4496586).
 - [Pa33] Pall, Gordon, *On Sums of Squares*. Amer. Math. Monthly (1933), 10-18.
 - [Sc54] Schinzel, A., *Sur la décomposition des nombres naturels en sommes de nombres
   triangulaires distincts*. Bull. Acad. Polon. Sci. Cl. III. (1954), 409-410.
@@ -102,16 +108,67 @@ theorem erdos_338.variants.bounded_by_order :
       (∃ t, HasRestrictedOrder A t) → HasRestrictedOrder A (f h) := by
   sorry
 
-def erdos_338.variants.eq_order.answer : Set ℕ → Prop := sorry
+/-- `n` is a sum of at most $h$ distinct elements of $A$. -/
+def IsDistinctSum (A : Set ℕ) (h n : ℕ) : Prop :=
+  ∃ S : Finset ℕ, (∀ x ∈ S, x ∈ A) ∧ S.card ≤ h ∧ ∑ x ∈ S, x = n
+
+/-- `n` is a sum of at most $h$ positive elements of $A$ in which some element is repeated. -/
+def IsRepeatedSum (A : Set ℕ) (h n : ℕ) : Prop :=
+  ∃ R : Multiset ℕ, (∀ a ∈ R, a ∈ A ∧ 0 < a) ∧ R.card ≤ h ∧ ¬ R.Nodup ∧ R.sum = n
+
+/-- The values $u$ and $v$ are joined by $x_0, \dots, x_{m-1}$ if $u + v = x_i + x_j$ for some
+$i < j < m$. -/
+def PairSumJoined (x : ℕ → ℕ) (m u v : ℕ) : Prop :=
+  ∃ i j : ℕ, i < j ∧ j < m ∧ x i + x j = u + v
+
+/-- There are four values $a < b < c < d$, each a sum of at most $h$ distinct elements of $A$, that
+are pairwise joined by $x_0, \dots, x_{m-1}$. -/
+def HasJoinedFour (A : Set ℕ) (h : ℕ) (x : ℕ → ℕ) (m : ℕ) : Prop :=
+  ∃ a b c d : ℕ, a < b ∧ b < c ∧ c < d ∧
+    IsDistinctSum A h a ∧ IsDistinctSum A h b ∧ IsDistinctSum A h c ∧ IsDistinctSum A h d ∧
+    PairSumJoined x m a b ∧ PairSumJoined x m a c ∧ PairSumJoined x m b c ∧
+    PairSumJoined x m a d ∧ PairSumJoined x m b d ∧ PairSumJoined x m c d
+
+/-- Some $m$ has the following property. For every increasing sequence $x$ whose first $m$ terms
+are sums of at most $h$ positive elements of $A$ with a repeated element, four values are pairwise
+joined by $x_0, \dots, x_{m-1}$. The terms of $x$ from index $m$ on play no role. -/
+def FourCliqueTest (A : Set ℕ) (h : ℕ) : Prop :=
+  ∃ m : ℕ, ∀ x : ℕ → ℕ, StrictMono x →
+    (∀ i < m, IsRepeatedSum A h (x i)) → HasJoinedFour A h x m
+
+/-- $2 = 1 + 1$ is a sum of two positive elements of $\{1\}$ with a repeated element. -/
+@[category test, AMS 11]
+theorem isRepeatedSum_one_two : IsRepeatedSum {1} 2 2 :=
+  ⟨{1, 1}, by simp, by simp, by simp, by simp⟩
+
+/-- The empty sum shows that $0$ is a sum of at most $h$ distinct elements of any set. -/
+@[category test, AMS 11]
+theorem isDistinctSum_zero (A : Set ℕ) (h : ℕ) : IsDistinctSum A h 0 :=
+  ⟨∅, by simp, by simp, by simp⟩
+
+/-- With $h$ the order of $A$, the test `Erdos338.FourCliqueTest A h` holds. -/
+def erdos_338.variants.eq_order.answer (A : Set ℕ) : Prop :=
+  ∃ h, HasOrder A h ∧ (∀ t, HasOrder A t → h ≤ t) ∧ FourCliqueTest A h
 
 /--
 What are necessary and sufficient conditions that the restricted order of a basis $A$ is equal to
 the order of $A$?
 
 For a basis, `basisOrder A` is finite, so the equality also says that the restricted order exists.
-The condition is `Erdos338.erdos_338.variants.eq_order.answer`, as in `Erdos338.erdos_338`.
+
+Lopez [Lo26] gave a formal proof that equality holds exactly when
+`Erdos338.erdos_338.variants.eq_order.answer A` holds. Let $h$ be the order of $A$. Two different
+values, each a sum of at most $h$ distinct elements of $A$, are joined by a list
+$x_0 < \dots < x_{m-1}$ if their sum is $x_i + x_j$ for some $i < j$. The condition says that, for
+some $m$, every such list of sums of at most $h$ positive elements of $A$ with a repeated element
+joins four values pairwise. Three values do not suffice [Lo26].
+
+Iqbal [Iq26] gave formal proofs of two partial results. For bases of order $2$, equality holds
+exactly when every large $a \in A$ has $2a \in A$ or is the middle term of a three-term arithmetic
+progression in $A$. For each $h \geq 2$, among the sets of order exactly $h$, with the topology of
+$\{0, 1\}^{\mathbb{N}}$, those with equality do not form a $G_\delta$ set.
 -/
-@[category research open, question value, AMS 11]
+@[category research solved, question value, AMS 11]
 theorem erdos_338.variants.eq_order :
     ∀ A : Set ℕ, (∃ h, HasOrder A h) →
       (restrictedOrder A = basisOrder A ↔ erdos_338.variants.eq_order.answer A) := by
