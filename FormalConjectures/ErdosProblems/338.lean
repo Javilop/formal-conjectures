@@ -31,7 +31,13 @@ public import FormalConjecturesUtil
   747--756.
 - [He05] Hennecart, François, *On the restricted order of asymptotic bases of order two*.
   Ramanujan J. (2005), 123--130.
+- [Iq26] Iqbal, Rahim, *Erdős Problem #338: Restricted Order Existence, Uniform Order Bounds,
+  Order-2 Equality, and Higher-Order Obstructions*. Lean formalization (2026),
+  [PALOMAR-2026-12-25-000029](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-25-000029&version=1).
 - [Ke57] Kelly, John B., *Restricted bases*. Amer. J. Math. (1957), 258-264.
+- [Lo26] Lopez, Javi, *Er Magnific: Recognizing equality of additive orders from a fixed pattern of
+  sums*. Manuscript and Lean formalization (2026),
+  [GitHub](https://github.com/Javilop/erdos-338-restricted-order/tree/d27dcf9d15f66d8999b68c7b0cc6495f2695cdaf).
 - [Pa33] Pall, Gordon, *On Sums of Squares*. Amer. Math. Monthly (1933), 10-18.
 - [Sc54] Schinzel, A., *Sur la décomposition des nombres naturels en sommes de nombres
   triangulaires distincts*. Bull. Acad. Polon. Sci. Cl. III. (1954), 409-410.
@@ -102,16 +108,95 @@ theorem erdos_338.variants.bounded_by_order :
       (∃ t, HasRestrictedOrder A t) → HasRestrictedOrder A (f h) := by
   sorry
 
-def erdos_338.variants.eq_order.answer : Set ℕ → Prop := sorry
+/-- Rows $R + P_i$ for $i \in I$, with a common root $R$ and petals $P_i$. All entries are positive
+elements of $A$, each row has at most $h$ entries, each petal is nonempty and avoids the root, and
+different petals share no element. -/
+structure Flower (A : Set ℕ) (h : ℕ) (R : Multiset ℕ) (P : ℕ → Multiset ℕ) (I : Set ℕ) :
+    Prop where
+  root : ∀ a ∈ R, a ∈ A ∧ 0 < a
+  petals : ∀ i ∈ I, ∀ a ∈ P i, a ∈ A ∧ 0 < a
+  size : ∀ i ∈ I, R.card + (P i).card ≤ h
+  nonempty : ∀ i ∈ I, 0 < (P i).card
+  outside : ∀ i ∈ I, ∀ a ∈ P i, a ∉ R
+  separate : ∀ i ∈ I, ∀ j ∈ I, i ≠ j → ∀ a ∈ P i, a ∉ P j
+
+/-- The total of the row $R + P_i$. -/
+def rowTotal (R : Multiset ℕ) (P : ℕ → Multiset ℕ) (i : ℕ) : ℕ := (R + P i).sum
+
+/-- The root $R$ cannot be replaced by distinct elements of $A$ with the same total so that the row
+with petal $p$ becomes a sum of at most $h$ distinct elements of $A$. -/
+def IsActive (A : Set ℕ) (h : ℕ) (R p : Multiset ℕ) : Prop :=
+  ¬ ∃ C : Finset ℕ, (∀ a ∈ C, a ∈ A) ∧ C.card + p.card ≤ h ∧ (C.val + p).Nodup ∧
+    C.val.sum = R.sum
+
+/-- Every petal entry of a later row exceeds $h$ times every petal entry of an earlier row. -/
+def IsSpaced (h : ℕ) (P : ℕ → Multiset ℕ) (I : Finset ℕ) : Prop :=
+  ∀ i ∈ I, ∀ j ∈ I, i < j → ∀ a ∈ P i, ∀ b ∈ P j, h * a < b
+
+/-- No petal entry lies in $F$. -/
+def AvoidsPetals (F : Finset ℕ) (P : ℕ → Multiset ℕ) (I : Finset ℕ) : Prop :=
+  ∀ i ∈ I, ∀ a ∈ P i, a ∉ F
+
+/-- At least $k$ elements occur more often in the input rows indexed by $u$ than in the output
+words indexed by $v$. -/
+def HasSurplus (k : ℕ) (R : Multiset ℕ) (P Y : ℕ → Multiset ℕ) (u v : Finset ℕ) : Prop :=
+  ∃ D : Finset ℕ, k ≤ D.card ∧ ∀ a ∈ D,
+    (∑ i ∈ v, (Y i).count a) < ∑ j ∈ u, (R + P j).count a
+
+/-- A display for the groups in $T$: output words $Y_0, \dots, Y_{2k}$ of at most $h$ elements of
+$A$, with $Y_0$ free of repetition, and an injective choice of $k$ input rows $\varphi(e)$ for each
+group $e \in T$, such that the input rows $\varphi(e)$ and the output words in $e$ have the same
+total and the inputs have a surplus of at least $k$ elements. -/
+structure Display (A : Set ℕ) (h k : ℕ) (T : Finset (Finset ℕ)) (R : Multiset ℕ)
+    (P : ℕ → Multiset ℕ) (I : Set ℕ) (Y : ℕ → Multiset ℕ) (φ : Finset ℕ → Finset ℕ) :
+    Prop where
+  rows : ∀ i ∈ Finset.range (2 * k + 1), (∀ a ∈ Y i, a ∈ A) ∧ (Y i).card ≤ h
+  marked : (Y 0).Nodup
+  size : ∀ e ∈ T, (φ e).card = k
+  inside : ∀ e ∈ T, ∀ i ∈ φ e, i ∈ I
+  inj : Set.InjOn φ (T : Set (Finset ℕ))
+  high : ∀ e ∈ T, HasSurplus k R P Y (φ e) e
+  sums : ∀ e ∈ T, (∑ i ∈ φ e, rowTotal R P i) = ∑ j ∈ e, (Y j).sum
+
+/-- Every spaced flower of $q$ rows that are all active and whose petals avoid $F$ has a display
+for the groups in $T$. -/
+def Covers (A : Set ℕ) (h k q : ℕ) (T : Finset (Finset ℕ)) (F : Finset ℕ) : Prop :=
+  ∀ I : Finset ℕ, I.card = q → ∀ R P, Flower A h R P I →
+    (∀ i ∈ I, IsActive A h R (P i)) → AvoidsPetals F P I → IsSpaced h P I →
+      ∃ Y φ, Display A h k T R P I Y φ
+
+/-- One finite set $F$ of petal elements works for every family $T$ of at most $5k$ groups of $k$
+output positions. -/
+def CoverLaw (A : Set ℕ) (h k : ℕ) : Prop :=
+  ∃ F : Finset ℕ, ∀ T ⊆ (Finset.range (2 * k + 1)).powersetCard k, T.card ≤ 5 * k →
+    Covers A h k ((2 * h + 1) * (2 * k + 1) + 1) T F
+
+/-- With no rows, every sequence of petals is spaced. -/
+@[category test, AMS 11]
+theorem isSpaced_empty (h : ℕ) (P : ℕ → Multiset ℕ) : IsSpaced h P ∅ := by
+  simp [IsSpaced]
+
+/-- With $h$ the order of $A$, the cover law `Erdos338.CoverLaw A h (h + 1)` holds. -/
+def erdos_338.variants.eq_order.answer (A : Set ℕ) : Prop :=
+  ∃ h, HasOrder A h ∧ (∀ t, HasOrder A t → h ≤ t) ∧ CoverLaw A h (h + 1)
 
 /--
 What are necessary and sufficient conditions that the restricted order of a basis $A$ is equal to
 the order of $A$?
 
 For a basis, `basisOrder A` is finite, so the equality also says that the restricted order exists.
-The condition is `Erdos338.erdos_338.variants.eq_order.answer`, as in `Erdos338.erdos_338`.
+
+Lopez [Lo26] gave a formal proof that equality holds exactly when
+`Erdos338.erdos_338.variants.eq_order.answer A` holds. With $h$ the order of $A$ and $k = h + 1$,
+it asks for one finite set of elements of $A$ that, for every family of at most $5k$ groups, meets
+the petals of every spaced active flower of $(2h+1)(2k+1)+1$ rows that has no display.
+
+Iqbal [Iq26] gave formal proofs of two partial results. For bases of order $2$, equality holds
+exactly when every large $a \in A$ has $2a \in A$ or is the middle term of a three-term arithmetic
+progression in $A$. For each $h \geq 2$, among the sets of order exactly $h$, with the topology of
+$\{0, 1\}^{\mathbb{N}}$, those with equality do not form a $G_\delta$ set.
 -/
-@[category research open, question value, AMS 11]
+@[category research solved, question value, AMS 11]
 theorem erdos_338.variants.eq_order :
     ∀ A : Set ℕ, (∃ h, HasOrder A h) →
       (restrictedOrder A = basisOrder A ↔ erdos_338.variants.eq_order.answer A) := by
